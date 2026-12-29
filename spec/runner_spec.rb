@@ -510,6 +510,80 @@ describe Commander do
       expect(run('test', 'command-arg', '--help')).to eq("Implement help for test here\n")
     end
 
+    [
+      %w(build --count=3 --value=4 --help),
+      %w(build --count=3 --help --value=4),
+      %w(--help build --count=3 --value=4),
+      %w(build --value 4 -h),
+      %w(build --value -4 --help),
+      %w(build -n4 --help),
+    ].each do |args|
+      it "shows command help without running the command for #{args.join(' ')}" do
+        output = run(*args) do
+          global_option('--count COUNT', Integer)
+          command :build do |c|
+            c.option('-n', '--value VALUE', Integer) { fail 'unexpected command option callback' }
+            c.action { fail 'unexpected command action' }
+          end
+        end
+        expect(output).to eq("Implement help for build here\n")
+      end
+    end
+
+    it 'finds a multi-word command with a switch' do
+      output = run('module', 'install', '--force', '--help') do
+        command('module install') { |c| c.option '--force' }
+      end
+      expect(output).to eq("Implement help for module install here\n")
+    end
+
+    it 'respects an option argument style given separately from its switch' do
+      output = run('build', '--help', '--mode=short') do
+        command(:build) { |c| c.option '--mode', :REQUIRED }
+      end
+      expect(output).to eq("Implement help for build here\n")
+    end
+
+    [%w(build -h), %w(-h build), %w(build --host server -h)].each do |args|
+      it "keeps global help ahead of a command's -h alias for #{args.join(' ')}" do
+        output = run(*args) do
+          command(:build) { |c| c.option '-h', '--host HOST' }
+        end
+        expect(output).to eq("Implement help for build here\n")
+      end
+    end
+
+    it 'reports unknown switches without falling through to command callbacks' do
+      called = false
+      expect do
+        run('build', '--force', '--help', '--bad') do
+          command :build do |c|
+            c.option('--force') { called = true }
+            c.action { called = true }
+          end
+        end
+      end.to raise_error(TestSystemExit, /invalid option: --bad/)
+      expect(called).to be(false)
+    end
+
+    it 'reports a missing option value without blaming the help switch' do
+      expect do
+        run('build', '--help', '--value') do
+          command(:build) { |c| c.option '--value VALUE' }
+        end
+      end.to raise_error(TestSystemExit, /missing argument: --value/)
+    end
+
+    it 'keeps --help as an argument after the end of options' do
+      output = run('build', '--value=4', '--', '--help') do
+        command :build do |c|
+          c.option '--value VALUE', Integer
+          c.action { |args, options| say "#{options.value} #{args.first}" }
+        end
+      end
+      expect(output).to eq("4 --help\n")
+    end
+
     it 'can be used before a single-word command with command arguments' do
       expect(run('help', 'test', 'command-arg')).to eq("Implement help for test here\n")
     end

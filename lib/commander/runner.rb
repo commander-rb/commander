@@ -49,11 +49,7 @@ module Commander
       require_program :version, :description
       trap('INT') { abort program(:int_message) } if program(:int_message)
       trap('INT') { program(:int_block).call } if program(:int_block)
-      global_option('-h', '--help', 'Display help documentation') do
-        args = @args - %w(-h --help)
-        command(:help).run(*args)
-        return
-      end
+      global_option('-h', '--help', 'Display help documentation') { return show_help }
       global_option('-v', '--version', 'Display version information') do
         say version
         return
@@ -355,9 +351,7 @@ module Commander
     ##
     # Parse global command options.
     def parse_global_options
-      parser = options.inject(OptionParser.new) do |options, option|
-        options.on(*option[:args], &global_option_proc(option[:switches], &option[:proc]))
-      end
+      parser = options.inject(OptionParser.new) { |opts, opt| opts.on(*opt[:args], &global_option_proc(opt[:switches], &opt[:proc])) }
 
       options = @args.dup
       begin
@@ -376,9 +370,7 @@ module Commander
     # without a block, and used throughout all commands.
     def global_option_proc(switches, &block)
       lambda do |value|
-        unless active_command.nil?
-          active_command.global_options << [Runner.switch_to_sym(switches.last), value]
-        end
+        active_command.global_options << [Runner.switch_to_sym(switches.last), value] if active_command
         yield value if block && !value.nil?
       end
     end
@@ -430,6 +422,17 @@ module Commander
     end
 
     private
+
+    # Parse known switches and their values without invoking the command's callbacks.
+    def show_help
+      parser = OptionParser.new
+      # OptionParser gives the last registration precedence, including global -h.
+      (Array(active_command&.options) + options).each { |opt| parser.on(*opt[:args]) {} }
+      command(:help).call(parser.parse(@args))
+      nil
+    rescue OptionParser::ParseError => e
+      abort e.message
+    end
 
     ##
     # Attempts to locate a command name from within the provided arguments.
