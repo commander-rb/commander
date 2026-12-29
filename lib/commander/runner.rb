@@ -426,7 +426,8 @@ module Commander
     # Parse known switches and their values without invoking the command's callbacks.
     def show_help
       parser = OptionParser.new
-      (options + Array(active_command&.options)).each { |opt| parser.on(*opt[:args]) {} }
+      # OptionParser gives the last registration precedence, including global -h.
+      (Array(active_command&.options) + options).each { |opt| parser.on(*opt[:args]) {} }
       command(:help).call(parser.parse(@args))
       nil
     rescue OptionParser::ParseError => e

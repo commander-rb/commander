@@ -544,6 +544,15 @@ describe Commander do
       expect(output).to eq("Implement help for build here\n")
     end
 
+    [%w(build -h), %w(-h build), %w(build --host server -h)].each do |args|
+      it "keeps global help ahead of a command's -h alias for #{args.join(' ')}" do
+        output = run(*args) do
+          command(:build) { |c| c.option '-h', '--host HOST' }
+        end
+        expect(output).to eq("Implement help for build here\n")
+      end
+    end
+
     it 'reports unknown switches without falling through to command callbacks' do
       called = false
       expect do
